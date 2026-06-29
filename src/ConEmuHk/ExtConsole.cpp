@@ -31,6 +31,7 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "../common/defines.h"
 #include "../common/Common.h"
 #include "../common/MRect.h"
+#include "../common/wcwidth.h"
 #include "ExtConsole.h"
 #include "../common/ConEmuColors3.h"
 
@@ -1104,6 +1105,7 @@ BOOL ExtWriteText(ExtWriteTextParm* Info)
 	const wchar_t *pCur = pFrom;
 	SHORT x = csbi.dwCursorPosition.X, y = csbi.dwCursorPosition.Y; // 0-based
 	SHORT x2 = x, y2 = y;
+	const SHORT startX = x, startY = y;
 
 	Info->ScrolledRowsUp = 0;
 
@@ -1336,10 +1338,20 @@ BOOL ExtWriteText(ExtWriteTextParm* Info)
 			if ((x2 >= WrapAtCol)
 				&& (!bRevertMode || ((pCur+1) < pEnd)))
 			{
-				if ((ForceDumpX = std::min(x2, WrapAtCol) - 1) > 0)
-					dumpBuffer = true;
-				x2 = 0;
-				++y2;
+				if (bWrap || bVirtualWrap)
+				{
+					if ((ForceDumpX = std::min(x2, WrapAtCol) - 1) > 0)
+						dumpBuffer = true;
+					x2 = 0;
+					++y2;
+				}
+				else
+				{
+					// Autowrap is off (DECAWM reset): the console parks the
+					// cursor in the last column and overwrites it instead of
+					// advancing to a new row, so clamp here rather than wrap.
+					x2 = WrapAtCol - 1;
+				}
 			}
 		}
 
@@ -1454,6 +1466,32 @@ BOOL ExtWriteText(ExtWriteTextParm* Info)
 
 	if (lbRc)
 		Info->NumberOfCharsWritten = Info->NumberOfCharsToWrite;
+
+	// With autowrap off the cursor must stay on the same row, but the real
+	// console wraps its own cursor at the margin and miscounts wide glyphs
+	// (advancing by cells, not wchar_t). Recompute the parked column from the
+	// display widths of what we wrote and pin the cursor there.
+	if (!bWrap && !bVirtualWrap && !bRevertMode && Info->Buffer && Info->NumberOfCharsToWrite)
+	{
+		bool hasCtrl = false;
+		int dw = 0;
+		for (DWORD i = 0; i < Info->NumberOfCharsToWrite; ++i)
+		{
+			const wchar_t ch = Info->Buffer[i];
+			if (ch == L'\r' || ch == L'\n' || ch == L'\t' || ch == L'\b' || ch == 7)
+			{
+				hasCtrl = true;
+				break;
+			}
+			const int w = get_wcwidth(ch);
+			dw += (w > 0) ? w : 1;
+		}
+		if (!hasCtrl && dw > 0)
+		{
+			const SHORT targetX = static_cast<SHORT>(std::min<int>(startX + dw, WrapAtCol - 1));
+			SetConsoleCursorPosition(Info->ConsoleOutput, COORD{ targetX, startY });
+		}
+	}
 
 	std::ignore = scrollTop;
 	std::ignore = bVirtualWrap;

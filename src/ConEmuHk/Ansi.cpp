@@ -3278,6 +3278,21 @@ CSI P s @			Insert P s (Blank) Character(s) (default = 1) (ICH)
 				{
 					gDisplayOpt.WrapAt = ((Code.ArgC > 1) && (Code.ArgV[1] > 0)) ? static_cast<SHORT>(Code.ArgV[1]) : 80;
 				}
+				// The real console ignores DECAWM and wraps by its own
+				// ENABLE_WRAP_AT_EOL_OUTPUT flag, so it keeps wrapping
+				// full-screen apps that asked to turn wrap off unless we
+				// mirror the requested state onto it here.
+				{
+					DWORD Mode = 0;
+					if (GetConsoleMode(hConsoleOutput, &Mode))
+					{
+						if (Code.Action == L'h')
+							Mode |= ENABLE_WRAP_AT_EOL_OUTPUT;
+						else
+							Mode &= ~ENABLE_WRAP_AT_EOL_OUTPUT;
+						SetConsoleMode(hConsoleOutput, Mode);
+					}
+				}
 				break;
 			case 20:
 				if (Code.PvtLen == 0)
