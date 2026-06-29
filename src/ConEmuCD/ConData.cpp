@@ -32,6 +32,7 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "../common/Common.h"
 #include "../common/CEStr.h"
+#include "../common/wcwidth.h"
 
 #include "ConData.h"
 
@@ -1272,8 +1273,10 @@ void Table::Write(const wchar_t* text, unsigned count)
 			// Write character one-by-one
 			CurrentRow()->Write(m_Cursor.x, m_Attr, text + pos, 1);
 
-			// advance cursor position
-			SetCursor({m_Cursor.x + 1, m_Cursor.y});
+			// Wide glyphs occupy two cells; stepping by a fixed single cell
+			// would drift the Table cursor out of sync with the real console.
+			const int w = get_wcwidth(static_cast<ucs32>(text[pos]));
+			SetCursor({m_Cursor.x + (w > 0 ? w : 1), m_Cursor.y});
 
 			// And in WinApi mode do line feed
 			if (m_Flags.AutoWrap && !m_Flags.BeyondEOL && m_Cursor.x >= m_Size.x)
