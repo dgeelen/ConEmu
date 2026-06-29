@@ -196,11 +196,11 @@ bool is_char_combining(ucs32 ucs)
 bool is_char_cjk(ucs32 ucs)
 {
 	/*
-	 * Simple comparison on this small count of ranges
-	 * has large (twice) speed gain than possible
-	 * bisearch's equivalent
+	 * The dense CJK and fullwidth ranges stay as direct comparisons
+	 * instead of a bisearch table; for this small set that measured
+	 * about twice as fast.
 	 */
-	return (ucs >= 0x1100
+	if (ucs >= 0x1100
 		&& ((ucs <= 0x115f) ||                  /* Hangul Jamo init. consonants */
 			(ucs == 0x2329 || ucs == 0x232a) || /* Angular brackets */
 			(ucs >= 0x2e80 && ucs <= 0xa4cf &&
@@ -211,10 +211,40 @@ bool is_char_cjk(ucs32 ucs)
 			(ucs >= 0xfe30 && ucs <= 0xfe6f) || /* CJK Compatibility Forms */
 			(ucs >= 0xff00 && ucs <= 0xff60) || /* Fullwidth Forms */
 			(ucs >= 0xffe0 && ucs <= 0xffe6) ||
-			(ucs >= 0x1F300 && ucs <= 0x1F5FF) || /* Miscellaneous Symbols and Pictographs */
 			(ucs >= 0x20000 && ucs <= 0x2fffd) ||
-			(ucs >= 0x30000 && ucs <= 0x3fffd))
-			);
+			(ucs >= 0x30000 && ucs <= 0x3fffd)))
+		return true;
+
+	/* Symbol/emoji codepoints the Windows console renders width-2. The set
+	 * is sparse, so it is enumerated as a sorted table rather than
+	 * approximated by whole blocks (which would wrongly mark hundreds of
+	 * width-1 codepoints as width-2). Measured by a cursor-advance probe
+	 * against conhost (Win11 26100); regenerate with gen_table.py when
+	 * targeting a different Windows build. */
+	static const struct interval cjk_wide[] =
+	{
+		{ 0x2614, 0x2615 }, { 0x2630, 0x2637 }, { 0x2648, 0x2653 },
+		{ 0x267F, 0x267F }, { 0x268A, 0x268F }, { 0x2693, 0x2693 },
+		{ 0x26A1, 0x26A1 }, { 0x26AA, 0x26AB }, { 0x26BD, 0x26BE },
+		{ 0x26C4, 0x26C5 }, { 0x26CE, 0x26CE }, { 0x26D4, 0x26D4 },
+		{ 0x26EA, 0x26EA }, { 0x26F2, 0x26F3 }, { 0x26F5, 0x26F5 },
+		{ 0x26FA, 0x26FA }, { 0x26FD, 0x26FD }, { 0x2705, 0x2705 },
+		{ 0x270A, 0x270B }, { 0x2728, 0x2728 }, { 0x274C, 0x274C },
+		{ 0x274E, 0x274E }, { 0x2753, 0x2755 }, { 0x2757, 0x2757 },
+		{ 0x2795, 0x2797 }, { 0x27B0, 0x27B0 }, { 0x27BF, 0x27BF },
+		{ 0x2B1B, 0x2B1C }, { 0x2B50, 0x2B50 }, { 0x2B55, 0x2B55 },
+		{ 0x1F300, 0x1F320 }, { 0x1F32D, 0x1F335 }, { 0x1F337, 0x1F37C },
+		{ 0x1F37E, 0x1F393 }, { 0x1F3A0, 0x1F3CA }, { 0x1F3CF, 0x1F3D3 },
+		{ 0x1F3E0, 0x1F3F0 }, { 0x1F3F4, 0x1F3F4 }, { 0x1F3F8, 0x1F43E },
+		{ 0x1F440, 0x1F440 }, { 0x1F442, 0x1F4FC }, { 0x1F4FF, 0x1F53D },
+		{ 0x1F54B, 0x1F54E }, { 0x1F550, 0x1F567 }, { 0x1F57A, 0x1F57A },
+		{ 0x1F595, 0x1F596 }, { 0x1F5A4, 0x1F5A4 }, { 0x1F5FB, 0x1F64F },
+		{ 0x1F680, 0x1F6C5 }, { 0x1F6CC, 0x1F6CC }, { 0x1F6D0, 0x1F6D2 },
+		{ 0x1F6D5, 0x1F6D7 }, { 0x1F6DC, 0x1F6DF }, { 0x1F6EB, 0x1F6EC },
+		{ 0x1F6F4, 0x1F6FC }, { 0x1F7E0, 0x1F7EB }, { 0x1F7F0, 0x1F7F0 },
+		{ 0x1F90C, 0x1F93A }, { 0x1F93C, 0x1F945 }, { 0x1F947, 0x1F9FF }
+	};
+	return bisearch(ucs, cjk_wide, countof(cjk_wide));
 }
 
 
@@ -285,7 +315,6 @@ bool is_char_ambiguous(ucs32 ucs)
 		{ 0x273D, 0x273D }, { 0x2776, 0x277F }, { 0xE000, 0xF8FF },
 		{ 0xFFFD, 0xFFFD }, { 0xF0000, 0xFFFFD }, { 0x100000, 0x10FFFD }
 	};
-	//TODO: Add (0x2700 ... 0x27BF) Dingbats (gh-722)?
 
 	/* binary search in table of non-spacing characters */
 	return bisearch(ucs, ambiguous, countof(ambiguous));
