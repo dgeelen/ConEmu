@@ -436,6 +436,13 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 				// advance +1 character
 				nX++; pnSrc++; pcolSrc++; pch++; iTail--;
 			}
+			else if ((lca.Flags2 & CharAttr2_DoubleSpaced) && iTail > 0)
+			{
+				CharAttr& lca2 = pcaDst[nX+1];
+				lca2 = lca;
+				lca2.Flags2 = (lca.Flags2 & ~(CharAttr2_Combining)) | CharAttr2_NonSpacing;
+				nX++; pnSrc++; pcolSrc++; pch++; iTail--;
+			}
 		}
 
 		// Залить остаток (если запрошен больший участок, чем есть консоль

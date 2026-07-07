@@ -1276,6 +1276,10 @@ void Table::Write(const wchar_t* text, unsigned count)
 			// Wide glyphs occupy two cells; stepping by a fixed single cell
 			// would drift the Table cursor out of sync with the real console.
 			const int w = get_wcwidth(static_cast<ucs32>(text[pos]));
+			if (w == 2 && m_Cursor.x + 1 < m_Size.x)
+			{
+				CurrentRow()->Write(m_Cursor.x + 1, m_Attr, L' ', 1);
+			}
 			SetCursor({m_Cursor.x + (w > 0 ? w : 1), m_Cursor.y});
 
 			// And in WinApi mode do line feed
