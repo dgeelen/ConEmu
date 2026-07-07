@@ -707,6 +707,8 @@
     <ClCompile Include="ConEmu\WinObjBase.cpp" />
     <ClCompile Include="ConEmu\all_test.cpp" />
     <ClCompile Include="ConEmu\helper.cpp" />
+    <ClCompile Include="ConEmuCD\ConData.cpp" />
+    <ClCompile Include="ConEmuCD\ConData_test.cpp" />
     <ClCompile Include="ConEmuCD\StartEnv.cpp" />
     <ClCompile Include="ConEmuCD\StartEnv_test.cpp" />
     <ClCompile Include="ConEmuHk\DllOptions.cpp" />

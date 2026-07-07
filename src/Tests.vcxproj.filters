@@ -1235,6 +1235,12 @@
     <ClCompile Include="ConEmu\helper.cpp">
       <Filter>ConEmu</Filter>
     </ClCompile>
+    <ClCompile Include="ConEmuCD\ConData.cpp">
+      <Filter>ConEmuCD</Filter>
+    </ClCompile>
+    <ClCompile Include="ConEmuCD\ConData_test.cpp">
+      <Filter>tests</Filter>
+    </ClCompile>
     <ClCompile Include="ConEmuCD\StartEnv.cpp">
       <Filter>ConEmuCD</Filter>
     </ClCompile>
