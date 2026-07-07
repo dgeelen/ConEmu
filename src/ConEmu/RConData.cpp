@@ -436,8 +436,14 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 				// advance +1 character
 				nX++; pnSrc++; pcolSrc++; pch++; iTail--;
 			}
-			else if ((lca.Flags2 & CharAttr2_DoubleSpaced) && iTail > 0)
+			else if ((lca.Flags2 & CharAttr2_DoubleSpaced) && (iTail > 0)
+				&& !(lca.ConAttr & (COMMON_LVB_LEADING_BYTE|COMMON_LVB_TRAILING_BYTE)))
 			{
+				// Server-side Table (xterm mode) stores a real continuation cell after
+				// each wide glyph; hide it so the glyph's double width doesn't shift
+				// the rest of the line. WinAPI-mode reads are compacted instead
+				// (ReadConsoleOutputEx collapses the DBCS pair and tags the wide cell
+				// with LVB flags) - there the next cell is a real character, keep it.
 				CharAttr& lca2 = pcaDst[nX+1];
 				lca2 = lca;
 				lca2.Flags2 = (lca.Flags2 & ~(CharAttr2_Combining)) | CharAttr2_NonSpacing;
