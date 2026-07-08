@@ -427,6 +427,18 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 				break;
 			}
 
+			// A cell that arrived as a collapsed LVB pair occupied two columns
+			// in the real console, whatever our width table says. The console
+			// is the ground truth here: it already advanced the cursor by two
+			// for this glyph, so drawing it narrower shifts the rest of the
+			// row. This also covers U+FFFD, which conhost substitutes (as a
+			// two-column pair) for codepoints its UCS-2 buffer can't store,
+			// e.g. any non-BMP emoji.
+			if (lca.ConAttr & COMMON_LVB_TRAILING_BYTE)
+			{
+				lca.Flags2 |= CharAttr2_DoubleSpaced;
+			}
+
 			if (bPair)
 			{
 				lca.Flags2 |= CharAttr2_Surrogate;

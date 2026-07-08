@@ -2861,7 +2861,17 @@ void CVirtualConsole::UpdateText()
 				{
 					if (*pcf >= TCF_WidthFree)
 					{
-						TODO("Use ucs32 (surrogates) to evaluate width");
+						if (*pcf == TCF_WidthDouble)
+						{
+							// The buffer assigns this glyph two columns (fullwidth
+							// char or surrogate pair lead). GDI measures a single
+							// UTF-16 unit, so a surrogate lead - or any glyph the
+							// font lacks - measures as the narrow notdef box;
+							// shrinking the cell would desync the drawn line from
+							// the server's cell layout, shifting the rest of the
+							// row left. Keep the two-column width.
+							continue;
+						}
 						cw = CharWidth(part->Chars[i], part->Attrs[i]);
 						if ((bDoubled = (cw >= nChWidthAndHalf)))
 							*pcf = TCF_WidthDouble;
