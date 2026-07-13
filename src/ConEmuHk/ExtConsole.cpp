@@ -1106,6 +1106,10 @@ BOOL ExtWriteText(ExtWriteTextParm* Info)
 	SHORT x = csbi.dwCursorPosition.X, y = csbi.dwCursorPosition.Y; // 0-based
 	SHORT x2 = x, y2 = y;
 	const SHORT startX = x, startY = y;
+	// With autowrap off, a write into the last column parks the cursor there:
+	// x2 then holds the parked POSITION instead of the usual one-past-the-end,
+	// and dump-range math below must not exclude the margin cell.
+	bool bMarginParked = false;
 
 	Info->ScrolledRowsUp = 0;
 
@@ -1351,6 +1355,7 @@ BOOL ExtWriteText(ExtWriteTextParm* Info)
 					// cursor in the last column and overwrites it instead of
 					// advancing to a new row, so clamp here rather than wrap.
 					x2 = WrapAtCol - 1;
+					bMarginParked = true;
 				}
 			}
 		}
@@ -1421,7 +1426,11 @@ BOOL ExtWriteText(ExtWriteTextParm* Info)
 		_ASSERTE(bIntCursorOp==false && "must be processed already");
 
 		// Printing (NOT including pCur) using extended attributes
-		SHORT ForceDumpX = (x2 > x) ? (std::min(x2, WrapAtCol)-1) : -1;
+		// When the cursor is parked at the margin (autowrap off), x2 is the
+		// written cell itself, not one-past — the last column must still get
+		// its extended attributes or it falls back to the legacy palette.
+		SHORT ForceDumpX = bMarginParked ? (WrapAtCol - 1)
+			: (x2 > x) ? (std::min(x2, WrapAtCol)-1) : -1;
 		DWORD nSplit1 = 0;
 		DWORD toWrite = (DWORD)(pCur - pFrom);
 		if (bRevertMode && (toWrite > 1))
