@@ -980,7 +980,28 @@ static BOOL IntWriteText(HANDLE h, SHORT x, SHORT ForceDumpX,
 				break;
 			}
 
-			*(pTrueColor++) = AIColor;
+			// The annotation pointer must advance by DISPLAY CELLS, not by
+			// wchar_t, or every annotation after a wide/zero-width character
+			// lands one cell off and the GUI paints each following run's
+			// color one cell early (e.g. word-gap colors bleeding onto the
+			// first letter of the next word). Merge surrogate pairs into one
+			// codepoint and advance by the same widths the console does.
+			ucs32 cp = *pch;
+			if (cp >= 0xD800 && cp < 0xDC00 && x1 < ForceDumpX
+				&& pch[1] >= 0xDC00 && pch[1] < 0xE000)
+			{
+				cp = 0x10000 + ((cp - 0xD800) << 10) + (pch[1] - 0xDC00);
+				// The trailing surrogate is not a cell of its own.
+				x1++; pch++;
+			}
+			// Legacy conhost stores every non-BMP codepoint as a doubled
+			// U+FFFD pair (UCS-2 buffer), so its cursor always advances 2
+			// regardless of what a width table says about the codepoint.
+			const int cells = (cp >= 0x10000) ? 2 : get_wcwidth(cp);
+			for (int k = 0; k < cells && pTrueColor < pTrueColorEnd; ++k)
+			{
+				*(pTrueColor++) = AIColor;
+			}
 		}
 	}
 
