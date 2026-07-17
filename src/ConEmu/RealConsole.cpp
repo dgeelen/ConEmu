@@ -6948,6 +6948,16 @@ bool CRealConsole::ProcessXtermSubst(const INPUT_RECORD& r)
 				INPUT_RECORD rc = r;
 				// xTerm requires "visible" coordinates
 				rc.Event.MouseEvent.dwMousePosition = BufferToScreen(r.Event.MouseEvent.dwMousePosition);
+				// The viewport coordinate indexes the GUI text row, which
+				// compacts each wide glyph (LVB pair) into one cell; the
+				// terminal application addresses real console columns, so
+				// clicks right of a wide glyph would land one column short
+				// per glyph without the conversion.
+				if (mp_VCon)
+				{
+					rc.Event.MouseEvent.dwMousePosition.X =
+						mp_VCon->TextIndexToConsoleColumn(rc.Event.MouseEvent.dwMousePosition);
+				}
 				TermMouseMode mode = m_Term.nMouseMode;
 				if (!mode)
 				{

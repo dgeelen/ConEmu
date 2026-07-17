@@ -1193,6 +1193,12 @@
     <ClCompile Include="ConEmu\TempFile_test.cpp">
       <Filter>tests</Filter>
     </ClCompile>
+    <ClCompile Include="ConEmu\TextColumns.cpp">
+      <Filter>ConEmu</Filter>
+    </ClCompile>
+    <ClCompile Include="ConEmu\TextColumns_test.cpp">
+      <Filter>tests</Filter>
+    </ClCompile>
     <ClCompile Include="ConEmu\TermX.cpp">
       <Filter>ConEmu</Filter>
     </ClCompile>
