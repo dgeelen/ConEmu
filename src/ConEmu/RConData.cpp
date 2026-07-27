@@ -321,6 +321,13 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 		}
 		#endif
 
+		// Row start of the (column-indexed) annotation buffer, captured for the
+		// optional CONEMU_CELLDUMP diagnostic below. Harmless when the dump is
+		// off (a single pointer copy).
+		const AnnotationInfo* pColRowStart = pcolSrc;
+		const wchar_t* pRawSrc0 = pszSrc;   // row-start raw source (diagnostic)
+		const WORD* pRawAttr0 = pnSrc;      // row-start raw attrs (diagnostic)
+
 		int iTail = cnSrcLineLen;
 		wchar_t* pch = pszDst;
 		for (UINT nX = 0;
@@ -460,6 +467,74 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 				lca2 = lca;
 				lca2.Flags2 = (lca.Flags2 & ~(CharAttr2_Combining)) | CharAttr2_NonSpacing;
 				nX++; pnSrc++; pcolSrc++; pch++; iTail--;
+			}
+		}
+
+		// Optional cell-level diagnostic (env CONEMU_CELLDUMP=<path>, off by
+		// default so this costs one getenv per process). For rows carrying the
+		// wide_char_suite / probe marker 'HIGH', dump the compacted text cells
+		// (text + LVB/W2 fold flags + bg) and the annotation buffer BY COLUMN
+		// across the full width - so a color run painted at the wrong column
+		// (even far past the text) is visible, which a compacted-index dump
+		// would miss. This is the celldump layer of test/pipeline.
+		{
+			static wchar_t szDumpPath[MAX_PATH] = L"?";
+			if (szDumpPath[0] == L'?')
+			{
+				if (!GetEnvironmentVariableW(L"CONEMU_CELLDUMP", szDumpPath, countof(szDumpPath)))
+					szDumpPath[0] = 0;
+			}
+			bool bMarker = false;
+			for (int i = 0; (i + 4) <= (int)cnSrcLineLen && !bMarker; ++i)
+				bMarker = (pszDst[i] == L'H' && pszDst[i+1] == L'I'
+					&& pszDst[i+2] == L'G' && pszDst[i+3] == L'H');
+			if (szDumpPath[0] && bMarker)
+			{
+				FILE* f = nullptr;
+				if (_wfopen_s(&f, szDumpPath, L"a, ccs=UTF-8") == 0 && f)
+				{
+					// Alignment metadata: nWidth is the column stride of the
+					// annotation buffer; cnSrcLineLen is how many source cells
+					// this row carries (compacted in WinAPI mode); base is the
+					// row's absolute offset into the annotation buffer. If the
+					// per-row source-cell count and the column stride diverge,
+					// the compacted-vs-column mismatch is right here.
+					fwprintf(f, L"META: nWidth=%u cnSrcLineLen=%u base=%td\n",
+						(unsigned)nWidth, (unsigned)cnSrcLineLen,
+						pColRowStart ? (pColRowStart - mp_RCon->mp_TrueColorerData) : (ptrdiff_t)-1);
+					// Raw source cells (pre-consumer) with their LVB flags -
+					// settles whether a wide glyph occupies 1 or 2 source cells.
+					fwprintf(f, L"RAWSRC:");
+					for (UINT i = 0; i < cnSrcLineLen && i < 200; ++i)
+						fwprintf(f, L" [%02u]U+%04X%s%s", i, (unsigned)pRawSrc0[i],
+							(pRawAttr0[i] & COMMON_LVB_LEADING_BYTE) ? L",L" : L"",
+							(pRawAttr0[i] & COMMON_LVB_TRAILING_BYTE) ? L",T" : L"");
+					fwprintf(f, L"\nROW:");
+					for (UINT i = 0; i < cnSrcLineLen && i < 200; ++i)
+					{
+						const CharAttr& ca = pcaDst[i];
+						fwprintf(f, L" [%02u]U+%04X%s%s,bg=%06X", i,
+							(unsigned)pszDst[i],
+							(ca.ConAttr & (COMMON_LVB_LEADING_BYTE|COMMON_LVB_TRAILING_BYTE)) ? L",LVB" : L"",
+							(ca.Flags2 & CharAttr2_DoubleSpaced) ? L",W2" : L"",
+							(unsigned)ca.crBackColor);
+					}
+					// Annotation slots by COLUMN from the row base (one row wide;
+					// reading past nWidth would show the next row's colors).
+					fwprintf(f, L"\nANNCOL:");
+					for (UINT col = 0; col < (UINT)nWidth; ++col)
+					{
+						const AnnotationInfo* p = pColRowStart + col;
+						if (!pColRowStart || p < mp_RCon->mp_TrueColorerData || p >= pcolEnd)
+							break;
+						fwprintf(f, L" [%02u]%s%s", col,
+							p->fg_valid ? L"F" : L"-", p->bk_valid ? L"B" : L"-");
+						if (p->bk_valid)
+							fwprintf(f, L"=%06X", (unsigned)p->bk_color);
+					}
+					fwprintf(f, L"\n");
+					fclose(f);
+				}
 			}
 		}
 
