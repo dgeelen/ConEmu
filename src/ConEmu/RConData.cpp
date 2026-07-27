@@ -327,6 +327,10 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 		const AnnotationInfo* pColRowStart = pcolSrc;
 		const wchar_t* pRawSrc0 = pszSrc;   // row-start raw source (diagnostic)
 		const WORD* pRawAttr0 = pnSrc;      // row-start raw attrs (diagnostic)
+		// Column of the current compacted cell within this row. Advances by the
+		// cell's display width (2 for a wide glyph, 0 for a combining mark) so
+		// the column-indexed annotation buffer can be read at the right slot.
+		UINT nCol = 0;
 
 		int iTail = cnSrcLineLen;
 		wchar_t* pch = pszDst;
@@ -382,39 +386,54 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 				}
 				else
 				{
-					if (pcolSrc->style & AI_STYLE_REVERSE)
-						inversed = true;
-
-					if (pcolSrc->fg_valid)
+					// The annotation buffer is indexed by CONSOLE COLUMN, but
+					// this loop walks COMPACTED cells: a wide glyph is one cell
+					// here (folded LVB pair) yet occupies two columns. Reading
+					// by cell index puts every color run one cell right of the
+					// text after each wide glyph. nCol tracks the true column,
+					// so read there instead. Past the row width (trailing pad)
+					// there is no annotation - and clamping stops a cell from
+					// borrowing the next row's colors (which produced a
+					// diagonal color "staircase" when the base pointer was
+					// over-advanced).
+					const AnnotationInfo* pAnn =
+						(pColRowStart && nCol < (UINT)nWidth) ? (pColRowStart + nCol) : nullptr;
+					if (pAnn && pAnn >= pTrueData && pAnn < pcolEnd)
 					{
-						hasTrueColor = true;
-						hasFont = true;
-						lca.nFontIndex = fnt_Normal; //bold/italic/underline will be set below
+						if (pAnn->style & AI_STYLE_REVERSE)
+							inversed = true;
 
-						unsigned fore = bFade ? gpSet->GetFadeColor(pcolSrc->fg_color) : pcolSrc->fg_color;
-						unsigned back = pcolSrc->bk_valid
-							? (bFade ? gpSet->GetFadeColor(pcolSrc->bk_color) : pcolSrc->bk_color)
-							: (lca.crBackColor);
-						lca.crForeColor = inversed ? back : fore;
-						lca.crBackColor = inversed ? fore : back;
-					}
-					else if (pcolSrc->bk_valid)
-					{
-						hasTrueColor = true;
-						hasFont = true;
-						lca.nFontIndex = fnt_Normal; //bold/italic/underline will be set below
-						unsigned back = bFade ? gpSet->GetFadeColor(pcolSrc->bk_color) : pcolSrc->bk_color;;
-						if (inversed)
-							lca.crForeColor = back;
-						else
-							lca.crBackColor = back;
-					}
+						if (pAnn->fg_valid)
+						{
+							hasTrueColor = true;
+							hasFont = true;
+							lca.nFontIndex = fnt_Normal; //bold/italic/underline will be set below
 
-					// nFontIndex: 0 - normal, 1 - bold, 2 - italic, 3 - bold&italic,..., 4 - underline, ...
-					if (pcolSrc->style)
-					{
-						hasFont = true;
-						lca.nFontIndex = pcolSrc->style & fnt_StdFontMask;
+							unsigned fore = bFade ? gpSet->GetFadeColor(pAnn->fg_color) : pAnn->fg_color;
+							unsigned back = pAnn->bk_valid
+								? (bFade ? gpSet->GetFadeColor(pAnn->bk_color) : pAnn->bk_color)
+								: (lca.crBackColor);
+							lca.crForeColor = inversed ? back : fore;
+							lca.crBackColor = inversed ? fore : back;
+						}
+						else if (pAnn->bk_valid)
+						{
+							hasTrueColor = true;
+							hasFont = true;
+							lca.nFontIndex = fnt_Normal; //bold/italic/underline will be set below
+							unsigned back = bFade ? gpSet->GetFadeColor(pAnn->bk_color) : pAnn->bk_color;;
+							if (inversed)
+								lca.crForeColor = back;
+							else
+								lca.crBackColor = back;
+						}
+
+						// nFontIndex: 0 - normal, 1 - bold, 2 - italic, 3 - bold&italic,..., 4 - underline, ...
+						if (pAnn->style)
+						{
+							hasFont = true;
+							lca.nFontIndex = pAnn->style & fnt_StdFontMask;
+						}
 					}
 				}
 			}
@@ -468,6 +487,14 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 				lca2.Flags2 = (lca.Flags2 & ~(CharAttr2_Combining)) | CharAttr2_NonSpacing;
 				nX++; pnSrc++; pcolSrc++; pch++; iTail--;
 			}
+
+			// Advance the column cursor by this cell's display width so the
+			// next cell reads its annotation from the correct column. A wide
+			// glyph spans two columns; a combining mark spans none.
+			if (lca.Flags2 & CharAttr2_DoubleSpaced)
+				nCol += 2;
+			else if (!(lca.Flags2 & CharAttr2_Combining))
+				nCol += 1;
 		}
 
 		// Optional cell-level diagnostic (env CONEMU_CELLDUMP=<path>, off by
