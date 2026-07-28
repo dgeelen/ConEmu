@@ -488,12 +488,19 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 				nX++; pnSrc++; pcolSrc++; pch++; iTail--;
 			}
 
-			// Advance the column cursor by this cell's display width so the
-			// next cell reads its annotation from the correct column. A wide
-			// glyph spans two columns; a combining mark spans none.
+			// Advance the column cursor by the console columns this cell
+			// occupies, so the next cell reads its annotation from the correct
+			// column. A wide glyph spans two columns; every other compacted
+			// cell spans one - INCLUDING a zero-width mark that conhost stored
+			// in its own cell instead of merging into the base. A variation
+			// selector is the case that matters: ⚠️ = U+26A0 U+FE0F arrives as
+			// two separate one-column cells, so U+FE0F occupies a real column
+			// here even though get_wcwidth calls it combining. Counting it as
+			// zero-width made nCol lag and dragged every later run one cell
+			// right (the "⚠️ deploy" highlight landed on "eploy o").
 			if (lca.Flags2 & CharAttr2_DoubleSpaced)
 				nCol += 2;
-			else if (!(lca.Flags2 & CharAttr2_Combining))
+			else
 				nCol += 1;
 		}
 
