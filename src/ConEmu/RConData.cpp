@@ -488,17 +488,36 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 				nX++; pnSrc++; pcolSrc++; pch++; iTail--;
 			}
 
-			// Advance the column cursor by the console columns this cell
-			// occupies, so the next cell reads its annotation from the correct
-			// column. A wide glyph spans two columns; every other compacted
-			// cell spans one - INCLUDING a zero-width mark that conhost stored
-			// in its own cell instead of merging into the base. A variation
-			// selector is the case that matters: ⚠️ = U+26A0 U+FE0F arrives as
-			// two separate one-column cells, so U+FE0F occupies a real column
-			// here even though get_wcwidth calls it combining. Counting it as
-			// zero-width made nCol lag and dragged every later run one cell
-			// right (the "⚠️ deploy" highlight landed on "eploy o").
-			if (lca.Flags2 & CharAttr2_DoubleSpaced)
+			// Console-column width of this cell, FIXED before the render tweak
+			// below. A cell that occupied two console columns (a wide glyph:
+			// get_wcwidth==2, or a collapsed LVB pair) already carries
+			// CharAttr2_DoubleSpaced; everything else is one console column -
+			// including a zero-width mark that conhost stored in its own cell
+			// (e.g. VS16). nCol indexes the console-column-based annotation
+			// buffer, so it must use THIS, not the render DoubleSpaced flag,
+			// which the promotion below sets on one-column cells.
+			const bool wideConsole = (lca.Flags2 & CharAttr2_DoubleSpaced) != 0;
+
+			// Emoji presentation: a base glyph followed by U+FE0F (VS16) is one
+			// wide grapheme (Unicode UTS #51) and should draw two columns, like
+			// CJK and like mintty. Conhost stores base+VS16 as two one-column
+			// cells and leaves a text-presentation base narrow, so U+26A0+VS16
+			// drew one column while U+2764+VS16 (already wide in conhost) drew
+			// two. Promote the base to DoubleSpaced for RENDER only; the VS16
+			// cell is already Combining (zero width). Done after the wide-glyph
+			// branches so it cannot trip the Table continuation logic, and after
+			// wideConsole is fixed so annotations and selection stay on the real
+			// console columns.
+			if ((iTail > 0) && (pch[1] == 0xFE0F)
+				&& !(lca.Flags2 & (CharAttr2_Combining | CharAttr2_NonSpacing)))
+			{
+				lca.Flags2 |= CharAttr2_DoubleSpaced;
+			}
+
+			// Advance the annotation cursor by the console columns this cell
+			// occupied (a zero-width mark that survived as its own cell still
+			// occupies one) - using wideConsole, not the render flag.
+			if (wideConsole)
 				nCol += 2;
 			else
 				nCol += 1;
