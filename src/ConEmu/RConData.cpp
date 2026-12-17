@@ -321,6 +321,17 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 		}
 		#endif
 
+		// Row start of the (column-indexed) annotation buffer, captured for the
+		// optional CONEMU_CELLDUMP diagnostic below. Harmless when the dump is
+		// off (a single pointer copy).
+		const AnnotationInfo* pColRowStart = pcolSrc;
+		const wchar_t* pRawSrc0 = pszSrc;   // row-start raw source (diagnostic)
+		const WORD* pRawAttr0 = pnSrc;      // row-start raw attrs (diagnostic)
+		// Column of the current compacted cell within this row. Advances by the
+		// cell's display width (2 for a wide glyph, 0 for a combining mark) so
+		// the column-indexed annotation buffer can be read at the right slot.
+		UINT nCol = 0;
+
 		int iTail = cnSrcLineLen;
 		wchar_t* pch = pszDst;
 		for (UINT nX = 0;
@@ -375,39 +386,54 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 				}
 				else
 				{
-					if (pcolSrc->style & AI_STYLE_REVERSE)
-						inversed = true;
-
-					if (pcolSrc->fg_valid)
+					// The annotation buffer is indexed by CONSOLE COLUMN, but
+					// this loop walks COMPACTED cells: a wide glyph is one cell
+					// here (folded LVB pair) yet occupies two columns. Reading
+					// by cell index puts every color run one cell right of the
+					// text after each wide glyph. nCol tracks the true column,
+					// so read there instead. Past the row width (trailing pad)
+					// there is no annotation - and clamping stops a cell from
+					// borrowing the next row's colors (which produced a
+					// diagonal color "staircase" when the base pointer was
+					// over-advanced).
+					const AnnotationInfo* pAnn =
+						(pColRowStart && nCol < (UINT)nWidth) ? (pColRowStart + nCol) : nullptr;
+					if (pAnn && pAnn >= pTrueData && pAnn < pcolEnd)
 					{
-						hasTrueColor = true;
-						hasFont = true;
-						lca.nFontIndex = fnt_Normal; //bold/italic/underline will be set below
+						if (pAnn->style & AI_STYLE_REVERSE)
+							inversed = true;
 
-						unsigned fore = bFade ? gpSet->GetFadeColor(pcolSrc->fg_color) : pcolSrc->fg_color;
-						unsigned back = pcolSrc->bk_valid
-							? (bFade ? gpSet->GetFadeColor(pcolSrc->bk_color) : pcolSrc->bk_color)
-							: (lca.crBackColor);
-						lca.crForeColor = inversed ? back : fore;
-						lca.crBackColor = inversed ? fore : back;
-					}
-					else if (pcolSrc->bk_valid)
-					{
-						hasTrueColor = true;
-						hasFont = true;
-						lca.nFontIndex = fnt_Normal; //bold/italic/underline will be set below
-						unsigned back = bFade ? gpSet->GetFadeColor(pcolSrc->bk_color) : pcolSrc->bk_color;;
-						if (inversed)
-							lca.crForeColor = back;
-						else
-							lca.crBackColor = back;
-					}
+						if (pAnn->fg_valid)
+						{
+							hasTrueColor = true;
+							hasFont = true;
+							lca.nFontIndex = fnt_Normal; //bold/italic/underline will be set below
 
-					// nFontIndex: 0 - normal, 1 - bold, 2 - italic, 3 - bold&italic,..., 4 - underline, ...
-					if (pcolSrc->style)
-					{
-						hasFont = true;
-						lca.nFontIndex = pcolSrc->style & fnt_StdFontMask;
+							unsigned fore = bFade ? gpSet->GetFadeColor(pAnn->fg_color) : pAnn->fg_color;
+							unsigned back = pAnn->bk_valid
+								? (bFade ? gpSet->GetFadeColor(pAnn->bk_color) : pAnn->bk_color)
+								: (lca.crBackColor);
+							lca.crForeColor = inversed ? back : fore;
+							lca.crBackColor = inversed ? fore : back;
+						}
+						else if (pAnn->bk_valid)
+						{
+							hasTrueColor = true;
+							hasFont = true;
+							lca.nFontIndex = fnt_Normal; //bold/italic/underline will be set below
+							unsigned back = bFade ? gpSet->GetFadeColor(pAnn->bk_color) : pAnn->bk_color;;
+							if (inversed)
+								lca.crForeColor = back;
+							else
+								lca.crBackColor = back;
+						}
+
+						// nFontIndex: 0 - normal, 1 - bold, 2 - italic, 3 - bold&italic,..., 4 - underline, ...
+						if (pAnn->style)
+						{
+							hasFont = true;
+							lca.nFontIndex = pAnn->style & fnt_StdFontMask;
+						}
 					}
 				}
 			}
@@ -427,6 +453,18 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 				break;
 			}
 
+			// A cell that arrived as a collapsed LVB pair occupied two columns
+			// in the real console, whatever our width table says. The console
+			// is the ground truth here: it already advanced the cursor by two
+			// for this glyph, so drawing it narrower shifts the rest of the
+			// row. This also covers U+FFFD, which conhost substitutes (as a
+			// two-column pair) for codepoints its UCS-2 buffer can't store,
+			// e.g. any non-BMP emoji.
+			if (lca.ConAttr & COMMON_LVB_TRAILING_BYTE)
+			{
+				lca.Flags2 |= CharAttr2_DoubleSpaced;
+			}
+
 			if (bPair)
 			{
 				lca.Flags2 |= CharAttr2_Surrogate;
@@ -435,6 +473,121 @@ UINT CRConData::GetConsoleData(wchar_t* rpChar, CharAttr* rpAttr, UINT anWidth, 
 				lca2.Flags2 = (lca.Flags2 & ~(CharAttr2_Combining)) | CharAttr2_NonSpacing;
 				// advance +1 character
 				nX++; pnSrc++; pcolSrc++; pch++; iTail--;
+			}
+			else if ((lca.Flags2 & CharAttr2_DoubleSpaced) && (iTail > 0)
+				&& !(lca.ConAttr & (COMMON_LVB_LEADING_BYTE|COMMON_LVB_TRAILING_BYTE)))
+			{
+				// Server-side Table (xterm mode) stores a real continuation cell after
+				// each wide glyph; hide it so the glyph's double width doesn't shift
+				// the rest of the line. WinAPI-mode reads are compacted instead
+				// (ReadConsoleOutputEx collapses the DBCS pair and tags the wide cell
+				// with LVB flags) - there the next cell is a real character, keep it.
+				CharAttr& lca2 = pcaDst[nX+1];
+				lca2 = lca;
+				lca2.Flags2 = (lca.Flags2 & ~(CharAttr2_Combining)) | CharAttr2_NonSpacing;
+				nX++; pnSrc++; pcolSrc++; pch++; iTail--;
+			}
+
+			// Console-column width of this cell, FIXED before the render tweak
+			// below. A cell that occupied two console columns (a wide glyph:
+			// get_wcwidth==2, or a collapsed LVB pair) already carries
+			// CharAttr2_DoubleSpaced; everything else is one console column -
+			// including a zero-width mark that conhost stored in its own cell
+			// (e.g. VS16). nCol indexes the console-column-based annotation
+			// buffer, so it must use THIS, not the render DoubleSpaced flag,
+			// which the promotion below sets on one-column cells.
+			const bool wideConsole = (lca.Flags2 & CharAttr2_DoubleSpaced) != 0;
+
+			// Emoji presentation: a base glyph followed by U+FE0F (VS16) is one
+			// wide grapheme (Unicode UTS #51) and should draw two columns, like
+			// CJK and like mintty. Conhost stores base+VS16 as two one-column
+			// cells and leaves a text-presentation base narrow, so U+26A0+VS16
+			// drew one column while U+2764+VS16 (already wide in conhost) drew
+			// two. Promote the base to DoubleSpaced for RENDER only; the VS16
+			// cell is already Combining (zero width). Done after the wide-glyph
+			// branches so it cannot trip the Table continuation logic, and after
+			// wideConsole is fixed so annotations and selection stay on the real
+			// console columns.
+			if ((iTail > 0) && (pch[1] == 0xFE0F)
+				&& !(lca.Flags2 & (CharAttr2_Combining | CharAttr2_NonSpacing)))
+			{
+				lca.Flags2 |= CharAttr2_DoubleSpaced;
+			}
+
+			// Advance the annotation cursor by the console columns this cell
+			// occupied (a zero-width mark that survived as its own cell still
+			// occupies one) - using wideConsole, not the render flag.
+			if (wideConsole)
+				nCol += 2;
+			else
+				nCol += 1;
+		}
+
+		// Optional cell-level diagnostic (env CONEMU_CELLDUMP=<path>, off by
+		// default so this costs one getenv per process). For rows carrying the
+		// wide_char_suite / probe marker 'HIGH', dump the compacted text cells
+		// (text + LVB/W2 fold flags + bg) and the annotation buffer BY COLUMN
+		// across the full width - so a color run painted at the wrong column
+		// (even far past the text) is visible, which a compacted-index dump
+		// would miss. This is the celldump layer of test/pipeline.
+		{
+			static wchar_t szDumpPath[MAX_PATH] = L"?";
+			if (szDumpPath[0] == L'?')
+			{
+				if (!GetEnvironmentVariableW(L"CONEMU_CELLDUMP", szDumpPath, countof(szDumpPath)))
+					szDumpPath[0] = 0;
+			}
+			bool bMarker = false;
+			for (int i = 0; (i + 4) <= (int)cnSrcLineLen && !bMarker; ++i)
+				bMarker = (pszDst[i] == L'H' && pszDst[i+1] == L'I'
+					&& pszDst[i+2] == L'G' && pszDst[i+3] == L'H');
+			if (szDumpPath[0] && bMarker)
+			{
+				FILE* f = nullptr;
+				if (_wfopen_s(&f, szDumpPath, L"a, ccs=UTF-8") == 0 && f)
+				{
+					// Alignment metadata: nWidth is the column stride of the
+					// annotation buffer; cnSrcLineLen is how many source cells
+					// this row carries (compacted in WinAPI mode); base is the
+					// row's absolute offset into the annotation buffer. If the
+					// per-row source-cell count and the column stride diverge,
+					// the compacted-vs-column mismatch is right here.
+					fwprintf(f, L"META: nWidth=%u cnSrcLineLen=%u base=%td\n",
+						(unsigned)nWidth, (unsigned)cnSrcLineLen,
+						pColRowStart ? (pColRowStart - mp_RCon->mp_TrueColorerData) : (ptrdiff_t)-1);
+					// Raw source cells (pre-consumer) with their LVB flags -
+					// settles whether a wide glyph occupies 1 or 2 source cells.
+					fwprintf(f, L"RAWSRC:");
+					for (UINT i = 0; i < cnSrcLineLen && i < 200; ++i)
+						fwprintf(f, L" [%02u]U+%04X%s%s", i, (unsigned)pRawSrc0[i],
+							(pRawAttr0[i] & COMMON_LVB_LEADING_BYTE) ? L",L" : L"",
+							(pRawAttr0[i] & COMMON_LVB_TRAILING_BYTE) ? L",T" : L"");
+					fwprintf(f, L"\nROW:");
+					for (UINT i = 0; i < cnSrcLineLen && i < 200; ++i)
+					{
+						const CharAttr& ca = pcaDst[i];
+						fwprintf(f, L" [%02u]U+%04X%s%s,bg=%06X", i,
+							(unsigned)pszDst[i],
+							(ca.ConAttr & (COMMON_LVB_LEADING_BYTE|COMMON_LVB_TRAILING_BYTE)) ? L",LVB" : L"",
+							(ca.Flags2 & CharAttr2_DoubleSpaced) ? L",W2" : L"",
+							(unsigned)ca.crBackColor);
+					}
+					// Annotation slots by COLUMN from the row base (one row wide;
+					// reading past nWidth would show the next row's colors).
+					fwprintf(f, L"\nANNCOL:");
+					for (UINT col = 0; col < (UINT)nWidth; ++col)
+					{
+						const AnnotationInfo* p = pColRowStart + col;
+						if (!pColRowStart || p < mp_RCon->mp_TrueColorerData || p >= pcolEnd)
+							break;
+						fwprintf(f, L" [%02u]%s%s", col,
+							p->fg_valid ? L"F" : L"-", p->bk_valid ? L"B" : L"-");
+						if (p->bk_valid)
+							fwprintf(f, L"=%06X", (unsigned)p->bk_color);
+					}
+					fwprintf(f, L"\n");
+					fclose(f);
+				}
 			}
 		}
 

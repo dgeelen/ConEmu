@@ -440,6 +440,7 @@
     <ClInclude Include="ConEmu\TaskBarGhost.h" />
     <ClInclude Include="ConEmu\TaskScheduler.h" />
     <ClInclude Include="ConEmu\TempFile.h" />
+    <ClInclude Include="ConEmu\TextColumns.h" />
     <ClInclude Include="ConEmu\TermX.h" />
     <ClInclude Include="ConEmu\ToolImg.h" />
     <ClInclude Include="ConEmu\TrayIcon.h" />
@@ -693,6 +694,8 @@
     <ClCompile Include="ConEmu\TaskScheduler.cpp" />
     <ClCompile Include="ConEmu\TempFile.cpp" />
     <ClCompile Include="ConEmu\TempFile_test.cpp" />
+    <ClCompile Include="ConEmu\TextColumns.cpp" />
+    <ClCompile Include="ConEmu\TextColumns_test.cpp" />
     <ClCompile Include="ConEmu\TermX.cpp" />
     <ClCompile Include="ConEmu\ToolImg.cpp" />
     <ClCompile Include="ConEmu\TrayIcon.cpp" />
@@ -707,6 +710,8 @@
     <ClCompile Include="ConEmu\WinObjBase.cpp" />
     <ClCompile Include="ConEmu\all_test.cpp" />
     <ClCompile Include="ConEmu\helper.cpp" />
+    <ClCompile Include="ConEmuCD\ConData.cpp" />
+    <ClCompile Include="ConEmuCD\ConData_test.cpp" />
     <ClCompile Include="ConEmuCD\StartEnv.cpp" />
     <ClCompile Include="ConEmuCD\StartEnv_test.cpp" />
     <ClCompile Include="ConEmuHk\DllOptions.cpp" />
@@ -788,6 +793,7 @@
     <ClCompile Include="common\md5.cpp" />
     <ClCompile Include="common\wcchars.cpp" />
     <ClCompile Include="common\wcwidth.cpp" />
+    <ClCompile Include="common\wcwidth_test.cpp" />
     <ClCompile Include="modules\googletest\googletest\src\gtest-all.cc" />
   </ItemGroup>
   <ItemGroup>

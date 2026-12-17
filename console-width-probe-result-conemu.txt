@@ -1,0 +1,33 @@
+﻿=== Windows console width probe ===
+Host: measure cursor advance via WriteConsoleW + GetConsoleScreenBufferInfo
+Buffer width: 239 cells
+
+Misc Symbols  (U+2600..U+26FF)
+  width-2:   31   width-1:  225   width-0:   0   err: 0
+  width-2 codepoints: U+2614-U+2615, U+2648-U+2653, U+267F, U+2693, U+26A1, U+26AA-U+26AB, U+26BD-U+26BE, U+26C4-U+26C5, U+26CE, U+26D4, U+26EA, U+26F2-U+26F3, U+26F5, U+26FA, U+26FD
+
+Dingbats  (U+2700..U+27BF)
+  width-2:   15   width-1:  177   width-0:   0   err: 0
+  width-2 codepoints: U+2705, U+270A-U+270B, U+2728, U+274C, U+274E, U+2753-U+2755, U+2757, U+2795-U+2797, U+27B0, U+27BF
+
+Misc Symbols & Arrows  (U+2B00..U+2BFF)
+  width-2:    4   width-1:  252   width-0:   0   err: 0
+  width-2 codepoints: U+2B1B-U+2B1C, U+2B50, U+2B55
+
+Symbols/Pictographs/Emoticons  (U+1F300..U+1F9FF)
+  width-2:  986   width-1:  806   width-0:   0   err: 0
+  width-2 codepoints: U+1F300-U+1F320, U+1F32D-U+1F335, U+1F337-U+1F37C, U+1F37E-U+1F393, U+1F3A0-U+1F3CA, U+1F3CF-U+1F3D3, U+1F3E0-U+1F3F0, U+1F3F4, U+1F3F8-U+1F43E, U+1F440, U+1F442-U+1F4FC, U+1F4FF-U+1F53D, U+1F54B-U+1F54E, U+1F550-U+1F567, U+1F57A, U+1F595-U+1F596, U+1F5A4, U+1F5FB-U+1F64F, U+1F680-U+1F6C5, U+1F6CC, U+1F6D0-U+1F6D2, U+1F6D5-U+1F6D7, U+1F6DC-U+1F6DF, U+1F6EB-U+1F6EC, U+1F6F4-U+1F6FC, U+1F7E0-U+1F7EB, U+1F7F0, U+1F90C-U+1F93A, U+1F93C-U+1F945, U+1F947-U+1F9FF
+
+=== Diff vs fix-decawm-wrap.md Fix 3 proposed ranges ===
+Console width-2 but NOT covered by proposed table (under-coverage):
+  (none)
+
+Proposed width-2 but console reports width!=2 (over-coverage):
+  U+2600-U+2613, U+2616-U+2647, U+2654-U+267E, U+2680-U+2692, U+2694-U+26A0, U+26A2-U+26A9, U+26AC-U+26BC, U+26BF-U+26C3, U+26C6-U+26CD, U+26CF-U+26D3, U+26D5-U+26E9, U+26EB-U+26F1, U+26F4, U+26F6-U+26F9, U+26FB-U+26FC, U+26FE-U+2704, U+2706-U+2709, U+270C-U+2727, U+2729-U+274B, U+274D, U+274F-U+2752, U+2756, U+2758-U+2794, U+2798-U+27AF, U+27B1-U+27BE, U+2B00-U+2B1A, U+2B1D-U+2B4F, U+2B51-U+2B54, U+2B56-U+2BFF, U+1F321-U+1F32C, U+1F336, U+1F37D, U+1F394-U+1F39F, U+1F3CB-U+1F3CE, U+1F3D4-U+1F3DF, U+1F3F1-U+1F3F3, U+1F3F5-U+1F3F7, U+1F43F, U+1F441, U+1F4FD-U+1F4FE, U+1F53E-U+1F54A, U+1F54F, U+1F568-U+1F579, U+1F57B-U+1F594, U+1F597-U+1F5A3, U+1F5A5-U+1F5FA, U+1F650-U+1F67F, U+1F6C6-U+1F6CB, U+1F6CD-U+1F6CF, U+1F6D3-U+1F6D4, U+1F6D8-U+1F6DB, U+1F6E0-U+1F6EA, U+1F6ED-U+1F6F3, U+1F6FD-U+1F7DF, U+1F7EC-U+1F7EF, U+1F7F1-U+1F90B, U+1F93B, U+1F946
+
+=== Doc 'confirmed width-2' sanity check ===
+  U+2705  measured width = 2
+  U+274C  measured width = 2
+  U+2B50  measured width = 2
+  U+3131  measured width = 2
+  U+1F504  measured width = 2

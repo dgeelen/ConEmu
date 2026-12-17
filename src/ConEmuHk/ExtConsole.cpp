@@ -31,6 +31,7 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "../common/defines.h"
 #include "../common/Common.h"
 #include "../common/MRect.h"
+#include "../common/wcwidth.h"
 #include "ExtConsole.h"
 #include "../common/ConEmuColors3.h"
 
@@ -979,6 +980,21 @@ static BOOL IntWriteText(HANDLE h, SHORT x, SHORT ForceDumpX,
 				break;
 			}
 
+			// Annotations are consumed by the GUI one slot per COMPACTED
+			// text cell (ReadConsoleOutputEx folds each LVB pair back into
+			// one cell). One wchar_t yields one compacted cell across the
+			// whole BMP - the console doubles a wide glyph into an LVB pair
+			// and the read-back folds it again - so per-wchar advance is
+			// already correct there. The exception is a surrogate pair: TWO
+			// wchar_t become ONE compacted cell (a folded U+FFFD pair), so
+			// a slot per unit pushed every later color run one cell right -
+			// word-gap colors landing on the first letter of the next word
+			// after any non-BMP emoji. Advance one slot per CODEPOINT.
+			if (*pch >= 0xD800 && *pch < 0xDC00 && x1 < ForceDumpX
+				&& pch[1] >= 0xDC00 && pch[1] < 0xE000)
+			{
+				x1++; pch++;
+			}
 			*(pTrueColor++) = AIColor;
 		}
 	}
@@ -1104,6 +1120,11 @@ BOOL ExtWriteText(ExtWriteTextParm* Info)
 	const wchar_t *pCur = pFrom;
 	SHORT x = csbi.dwCursorPosition.X, y = csbi.dwCursorPosition.Y; // 0-based
 	SHORT x2 = x, y2 = y;
+	const SHORT startX = x, startY = y;
+	// With autowrap off, a write into the last column parks the cursor there:
+	// x2 then holds the parked POSITION instead of the usual one-past-the-end,
+	// and dump-range math below must not exclude the margin cell.
+	bool bMarginParked = false;
 
 	Info->ScrolledRowsUp = 0;
 
@@ -1336,10 +1357,21 @@ BOOL ExtWriteText(ExtWriteTextParm* Info)
 			if ((x2 >= WrapAtCol)
 				&& (!bRevertMode || ((pCur+1) < pEnd)))
 			{
-				if ((ForceDumpX = std::min(x2, WrapAtCol) - 1) > 0)
-					dumpBuffer = true;
-				x2 = 0;
-				++y2;
+				if (bWrap || bVirtualWrap)
+				{
+					if ((ForceDumpX = std::min(x2, WrapAtCol) - 1) > 0)
+						dumpBuffer = true;
+					x2 = 0;
+					++y2;
+				}
+				else
+				{
+					// Autowrap is off (DECAWM reset): the console parks the
+					// cursor in the last column and overwrites it instead of
+					// advancing to a new row, so clamp here rather than wrap.
+					x2 = WrapAtCol - 1;
+					bMarginParked = true;
+				}
 			}
 		}
 
@@ -1409,7 +1441,11 @@ BOOL ExtWriteText(ExtWriteTextParm* Info)
 		_ASSERTE(bIntCursorOp==false && "must be processed already");
 
 		// Printing (NOT including pCur) using extended attributes
-		SHORT ForceDumpX = (x2 > x) ? (std::min(x2, WrapAtCol)-1) : -1;
+		// When the cursor is parked at the margin (autowrap off), x2 is the
+		// written cell itself, not one-past — the last column must still get
+		// its extended attributes or it falls back to the legacy palette.
+		SHORT ForceDumpX = bMarginParked ? (WrapAtCol - 1)
+			: (x2 > x) ? (std::min(x2, WrapAtCol)-1) : -1;
 		DWORD nSplit1 = 0;
 		DWORD toWrite = (DWORD)(pCur - pFrom);
 		if (bRevertMode && (toWrite > 1))
@@ -1454,6 +1490,32 @@ BOOL ExtWriteText(ExtWriteTextParm* Info)
 
 	if (lbRc)
 		Info->NumberOfCharsWritten = Info->NumberOfCharsToWrite;
+
+	// With autowrap off the cursor must stay on the same row, but the real
+	// console wraps its own cursor at the margin and miscounts wide glyphs
+	// (advancing by cells, not wchar_t). Recompute the parked column from the
+	// display widths of what we wrote and pin the cursor there.
+	if (!bWrap && !bVirtualWrap && !bRevertMode && Info->Buffer && Info->NumberOfCharsToWrite)
+	{
+		bool hasCtrl = false;
+		int dw = 0;
+		for (DWORD i = 0; i < Info->NumberOfCharsToWrite; ++i)
+		{
+			const wchar_t ch = Info->Buffer[i];
+			if (ch == L'\r' || ch == L'\n' || ch == L'\t' || ch == L'\b' || ch == 7)
+			{
+				hasCtrl = true;
+				break;
+			}
+			const int w = get_wcwidth(ch);
+			dw += (w > 0) ? w : 1;
+		}
+		if (!hasCtrl && dw > 0)
+		{
+			const SHORT targetX = static_cast<SHORT>(std::min<int>(startX + dw, WrapAtCol - 1));
+			SetConsoleCursorPosition(Info->ConsoleOutput, COORD{ targetX, startY });
+		}
+	}
 
 	std::ignore = scrollTop;
 	std::ignore = bVirtualWrap;

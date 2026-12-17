@@ -361,6 +361,7 @@
     <ClCompile Include="ConEmuHk\hkStdIO.cpp" />
     <ClCompile Include="ConEmuHk\hkWindow.cpp" />
     <ClCompile Include="ConEmuHk\hlpConsole.cpp" />
+    <ClCompile Include="common\wcwidth.cpp" />
     <ClCompile Include="modules\minhook\src\HDE\hde32.c">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>

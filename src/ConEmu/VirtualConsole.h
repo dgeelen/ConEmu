@@ -288,6 +288,10 @@ class CVirtualConsole :
 		RECT GetDcClientRect();
 		void OnFontChanged();
 		COORD ClientToConsole(LONG x, LONG y, bool StrictMonospace=false);
+		// ClientToConsole indexes the GUI text row, which compacts each wide
+		// glyph read back as an LVB pair into one cell; console applications
+		// address real console columns. Converts for a visible (viewport) cell.
+		SHORT TextIndexToConsoleColumn(const COORD& viewportCell);
 		POINT ConsoleToClient(LONG x, LONG y);
 		void OnConsoleSizeChanged();
 		void OnConsoleSizeReset(USHORT sizeX, USHORT sizeY);

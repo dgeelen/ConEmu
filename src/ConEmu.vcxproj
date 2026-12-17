@@ -429,6 +429,7 @@
     <ClInclude Include="ConEmu\TaskBarGhost.h" />
     <ClInclude Include="ConEmu\TaskScheduler.h" />
     <ClInclude Include="ConEmu\TempFile.h" />
+    <ClInclude Include="ConEmu\TextColumns.h" />
     <ClInclude Include="ConEmu\TermX.h" />
     <ClInclude Include="ConEmu\ToolImg.h" />
     <ClInclude Include="ConEmu\TrayIcon.h" />
@@ -675,6 +676,7 @@
     <ClCompile Include="ConEmu\TaskBarGhost.cpp" />
     <ClCompile Include="ConEmu\TaskScheduler.cpp" />
     <ClCompile Include="ConEmu\TempFile.cpp" />
+    <ClCompile Include="ConEmu\TextColumns.cpp" />
     <ClCompile Include="ConEmu\TermX.cpp" />
     <ClCompile Include="ConEmu\ToolImg.cpp" />
     <ClCompile Include="ConEmu\TrayIcon.cpp" />

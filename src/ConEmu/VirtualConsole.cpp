@@ -77,6 +77,7 @@ FEFF    ZERO WIDTH NO-BREAK SPACE
 #include "SetPgInfo.h"
 #include "TabBar.h"
 #include "TaskBarGhost.h"
+#include "TextColumns.h"
 #include "VConGroup.h"
 #include "VConText.h"
 #include "VirtualConsole.h"
@@ -2861,7 +2862,17 @@ void CVirtualConsole::UpdateText()
 				{
 					if (*pcf >= TCF_WidthFree)
 					{
-						TODO("Use ucs32 (surrogates) to evaluate width");
+						if (*pcf == TCF_WidthDouble)
+						{
+							// The buffer assigns this glyph two columns (fullwidth
+							// char or surrogate pair lead). GDI measures a single
+							// UTF-16 unit, so a surrogate lead - or any glyph the
+							// font lacks - measures as the narrow notdef box;
+							// shrinking the cell would desync the drawn line from
+							// the server's cell layout, shifting the rest of the
+							// row left. Keep the two-column width.
+							continue;
+						}
 						cw = CharWidth(part->Chars[i], part->Attrs[i]);
 						if ((bDoubled = (cw >= nChWidthAndHalf)))
 							*pcf = TCF_WidthDouble;
@@ -4444,6 +4455,22 @@ COORD CVirtualConsole::ClientToConsole(LONG x, LONG y, bool StrictMonospace/*=fa
 	}
 
 	return cr;
+}
+
+SHORT CVirtualConsole::TextIndexToConsoleColumn(const COORD& viewportCell)
+{
+	if (!mpn_ConAttrEx
+		|| viewportCell.X <= 0
+		|| viewportCell.Y < 0 || viewportCell.Y >= (int)m_Sizes.TextHeight)
+	{
+		return viewportCell.X;
+	}
+
+	const CharAttr* attrLine = mpn_ConAttrEx + viewportCell.Y * m_Sizes.TextWidth;
+	const SHORT column = ::TextIndexToConsoleColumn(attrLine, m_Sizes.TextWidth, viewportCell.X);
+	// The correction can push a click in the compaction padding past the
+	// console edge; the console has no such column, so clamp to the last one.
+	return std::min<SHORT>(column, std::max<SHORT>(0, (SHORT)m_Sizes.TextWidth - 1));
 }
 
 bool CVirtualConsole::FindChanges(int row, const wchar_t* ConCharLine, const CharAttr* ConAttrLine, const wchar_t* ConCharLine2, const CharAttr* ConAttrLine2)
