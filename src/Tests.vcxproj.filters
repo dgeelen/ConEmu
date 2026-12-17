@@ -1259,6 +1259,9 @@
     <ClCompile Include="ConEmuHk\ShellProcessor.cpp">
       <Filter>ConEmuHk</Filter>
     </ClCompile>
+    <ClCompile Include="ConEmuHk\AnsiStringSkip_test.cpp">
+      <Filter>tests</Filter>
+    </ClCompile>
     <ClCompile Include="ConEmuHk\ShellProcessor_test.cpp">
       <Filter>tests</Filter>
     </ClCompile>

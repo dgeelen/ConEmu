@@ -35,6 +35,7 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "ExtConsole.h"
 #include "hkConsoleOutput.h"
+#include "AnsiStringSkip.h"
 #include "../common/WCodePage.h"
 
 #define CEAnsi_MaxPrevPart 512
@@ -325,6 +326,8 @@ protected:
 	INT_PTR gnPrevAnsiPart = 0;
 	wchar_t gsPrevAnsiPart2[CEAnsi_MaxPrevPart] = L"";
 	INT_PTR gnPrevAnsiPart2 = 0;
+	// An OSC that outgrew gsPrevAnsiPart is dropped; this skips the rest of it.
+	AnsiStringSkip mStringSkip;
 
 	bool mb_SuppressBells = false;
 
