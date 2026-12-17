@@ -1592,6 +1592,17 @@ int CEAnsi::NextEscCode(LPCWSTR lpBuffer, LPCWSTR lpEnd, wchar_t (&szPreDump)[CE
 
 	_ASSERTEX(cchPrevPart==0);
 
+	if (mStringSkip.active && !ReEntrance)
+	{
+		const LPCWSTR lpAfter = mStringSkip.Skip(lpBuffer, lpEnd);
+		if (lpAfter > lpBuffer)
+		{
+			// Nothing to print: the caller resumes after the skipped part.
+			lpNext = lpAfter;
+			return 2;
+		}
+	}
+
 	if (gnPrevAnsiPart && !ReEntrance)
 	{
 		if (*gsPrevAnsiPart == 27)
@@ -1654,6 +1665,22 @@ int CEAnsi::NextEscCode(LPCWSTR lpBuffer, LPCWSTR lpEnd, wchar_t (&szPreDump)[CE
 			}
 			else if (iCall == 2)
 			{
+				const INT_PTR nStored = nCurPrevLen + nAdd;
+				if (nStored >= static_cast<INT_PTR>(countof(gsPrevAnsiPart)) - 1)
+				{
+					// The buffer is full and the sequence still has no end. Waiting
+					// for more would swallow all later output, since nothing more
+					// fits: drop the sequence, and skip the rest of an OSC string.
+					if (gsPrevAnsiPart[1] == L']')
+					{
+						mStringSkip.active = true;
+						mStringSkip.pendingEsc = (gsPrevAnsiPart[nStored - 1] == 27);
+					}
+					gnPrevAnsiPart = 0;
+					gsPrevAnsiPart[0] = 0;
+					lpNext = lpBuffer + nAdd;
+					return 2;
+				}
 				gnPrevAnsiPart = nCurPrevLen+nAdd;
 				_ASSERTEX(gsPrevAnsiPart[nCurPrevLen+nAdd] == 0);
 				iRc = 2;
@@ -1959,6 +1986,13 @@ int CEAnsi::NextEscCode(LPCWSTR lpBuffer, LPCWSTR lpEnd, wchar_t (&szPreDump)[CE
 						gsPrevAnsiPart[nLeft] = 0;
 						gnPrevAnsiPart = nLeft;
 					}
+				}
+				else if (!ReEntrance && (Code.Second == L']'))
+				{
+					// Too long to store, so this OSC is dropped. Without the skip, the
+					// rest of it would arrive in the next write and print as text.
+					mStringSkip.active = true;
+					mStringSkip.pendingEsc = (lpEnd[-1] == 27);
 				}
 				else
 				{

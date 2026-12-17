@@ -714,6 +714,7 @@
     <ClCompile Include="ConEmuCD\ConData_test.cpp" />
     <ClCompile Include="ConEmuCD\StartEnv.cpp" />
     <ClCompile Include="ConEmuCD\StartEnv_test.cpp" />
+    <ClCompile Include="ConEmuHk\AnsiStringSkip_test.cpp" />
     <ClCompile Include="ConEmuHk\DllOptions.cpp" />
     <ClCompile Include="ConEmuHk\ShellProcessor.cpp" />
     <ClCompile Include="ConEmuHk\ShellProcessor_test.cpp" />
